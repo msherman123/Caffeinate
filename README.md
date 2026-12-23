@@ -40,3 +40,7 @@ To build the installer, `dist\Caffeinate-Setup.exe`, install [Inno Setup 6](http
 ```
 
 After changing the cup or its colors in `src\CupIcon.cs`, redraw the `.exe` icon with `powershell -ExecutionPolicy Bypass -File tools\make-icon.ps1`.
+
+## License
+
+[MIT](LICENSE)
