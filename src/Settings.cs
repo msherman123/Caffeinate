@@ -104,10 +104,15 @@ namespace Caffeinate
             }
         }
 
-        /// <summary>Points an existing entry at this file, in case the .exe was moved.</summary>
+        /// <summary>Points the entry at this file if the .exe it names was moved or deleted.</summary>
         public static void RefreshPath()
         {
-            if (Enabled) Enabled = true;
+            string command;
+            using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
+                command = key?.GetValue(Name) as string;
+            if (command == null) return;
+            var parts = command.Split('"');
+            if (parts.Length < 2 || !File.Exists(parts[1])) Enabled = true;
         }
     }
 }

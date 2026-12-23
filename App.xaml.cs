@@ -11,9 +11,10 @@ namespace Caffeinate
     public partial class App : Application
     {
         private const string ShowEventName = @"Local\Caffeinate.Show";
+        private const string ExitEventName = @"Local\Caffeinate.Exit";
 
-        private EventWaitHandle _showEvent;
-        private RegisteredWaitHandle _showWait;
+        private EventWaitHandle _showEvent, _exitEvent;
+        private RegisteredWaitHandle _showWait, _exitWait;
         private DispatcherTimer _timer;
         private MainWindow _window;
         private Tray _tray;
@@ -26,6 +27,11 @@ namespace Caffeinate
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            if (e.Args.Contains("--exit"))
+            {
+                Shutdown(CloseRunningCopy() ? 0 : 1);
+                return;
+            }
             bool startInTray = e.Args.Contains("--tray");
 
             // One copy at a time: starting it again just opens the window of the first.
@@ -38,6 +44,9 @@ namespace Caffeinate
             }
             _showWait = ThreadPool.RegisterWaitForSingleObject(
                 _showEvent, (s, timedOut) => Dispatcher.BeginInvoke(new Action(ShowWindow)), null, Timeout.Infinite, false);
+            _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
+            _exitWait = ThreadPool.RegisterWaitForSingleObject(
+                _exitEvent, (s, timedOut) => Dispatcher.BeginInvoke(new Action(Shutdown)), null, Timeout.Infinite, true);
 
             Settings = Settings.Load();
             Awake = new KeepAwake(Settings.Mode);
@@ -60,6 +69,7 @@ namespace Caffeinate
         {
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             _showWait?.Unregister(null);
+            _exitWait?.Unregister(null);
             _tray?.Dispose();
             Awake?.Dispose();
             base.OnExit(e);
@@ -93,6 +103,19 @@ namespace Caffeinate
         {
             var end = Awake.EndUtc.Value.ToLocalTime();
             return end.Date == DateTime.Today ? end.ToString("t") : end.ToString("ddd ") + end.ToString("t");
+        }
+
+        /// <summary>Asks a running copy to exit and waits for it. The installer uses this through --exit.</summary>
+        private static bool CloseRunningCopy()
+        {
+            // The event exists for as long as the other copy does.
+            for (int i = 0; i < 50; i++)
+            {
+                if (!EventWaitHandle.TryOpenExisting(ExitEventName, out var exit)) return true;
+                using (exit) exit.Set();
+                Thread.Sleep(100);
+            }
+            return false;
         }
 
         private static void Try(Action action)
